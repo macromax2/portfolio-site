@@ -1,4 +1,5 @@
-// Проверка раздельного отображения брокеров и скрытия переключателя.
+// Проверка перехода дашборда на БКС: Сбер и Т‑Инвестиции заморожены,
+// показывается только БКС, переключатель скрыт при одном брокере.
 // Запуск: node tests/broker.test.mjs
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -73,13 +74,22 @@ function makeContext(rows) {
   return { ctx, host, store, connect };
 }
 
-function payload(name) {
+function payload(name, positions) {
   return {
     period: { from: '2026-10-01', to: '2026-11-26' },
-    positions: [{ name, isin: name, qty: 1, price: 100, value: 100 }],
+    positions: positions || [{ name, isin: name, qty: 1, price: 100, value: 100 }],
     trades: [], cashflow: [], assets: [], reference: []
   };
 }
+
+const bcsPayload = payload('БКС ОФЗ', [{
+  name: 'ОФЗ 26247', isin: 'RU000A0J2Q06', code: 'SU26247RMFS5',
+  type: 'Государственная облигация', qty: 10, price: 79.19, value: 8044, "nkд": 125
+}]);
+bcsPayload.reference = [{
+  code: 'SU26247RMFS5', isin: 'RU000A0J2Q06', name: 'ОФЗ 26247',
+  type: 'Государственная облигация', faceValue: 1000
+}];
 
 const rows = {
   app_settings: [],
@@ -87,42 +97,49 @@ const rows = {
   quotes: [
     { user_id: 'user-1', broker: 'sber', ticker: 'SBER', secid: 'SBER', price: 290, accrued: 0 },
     { user_id: 'user-1', broker: 'tinvest', ticker: 'T', secid: 'T', price: 310, accrued: 0 },
+    { user_id: 'user-1', broker: 'bcs', ticker: 'SU26247RMFS5', secid: 'SU26247RMFS5', price: 79.19, accrued: 12.5 },
   ],
   positions: [{ user_id: 'user-1', broker: 'sber', isin: 'SBER', ticker: 'SBER', count: 1, avg_price: 280 }],
   reports: [
     { user_id: 'user-1', broker: 'sber', period_from: '2026-10-01', period_to: '2026-11-26', payload: payload('Сбер') },
     { user_id: 'user-1', broker: 'tinvest', period_from: '2026-10-01', period_to: '2026-11-26', payload: payload('Тинвест') },
+    { user_id: 'user-1', broker: 'bcs', period_from: '2026-10-01', period_to: '2026-11-26', payload: bcsPayload },
   ],
   transactions: [],
-  broker_accounts: [{ user_id: 'user-1', broker: 'tinvest', account_id: 'acc-1', enabled: true, status: 'ok' }],
+  broker_accounts: [
+    { user_id: 'user-1', broker: 'tinvest', account_id: 'acc-1', enabled: true, status: 'ok' },
+    { user_id: 'user-1', broker: 'bcs', account_id: 'BCS123', enabled: true, status: 'ok' },
+  ],
 };
 
 const { ctx, host, connect } = makeContext(rows);
-assert.equal(ctx.window.getAvailableBrokers().join(','), 'sber', 'до загрузки брокер по умолчанию');
+assert.equal(ctx.window.getAvailableBrokers().join(','), 'bcs', 'брокер по умолчанию — БКС');
+assert.equal(ctx.window.getActiveBroker(), 'bcs');
 await ctx.loadServerState();
-assert.equal(ctx.window.getAvailableBrokers().join(','), 'sber,tinvest');
-assert.equal(host.hidden, false, 'переключатель виден при двух брокерах');
-assert.match(host.innerHTML, /Сбер/);
-assert.match(host.innerHTML, /Инвестиции/);
-assert.equal(connect.hidden, true, 'кнопка подключения скрыта, когда брокер уже подключён');
-assert.equal(ctx.state.report.positions[0].name, 'Сбер');
-assert.ok(ctx.state.quotes.SBER, 'котировки Сбера загружены');
+assert.equal(ctx.window.getAvailableBrokers().join(','), 'bcs', 'Сбер и Т‑Инвестиции заморожены');
+assert.equal(host.hidden, true, 'переключатель скрыт при одном брокере');
+assert.equal(connect.hidden, false, 'кнопка подключения БКС видна вошедшему пользователю');
+assert.equal(ctx.state.report.positions[0].name, 'ОФЗ 26247', 'показаны позиции БКС');
+assert.ok(ctx.state.quotes.SU26247RMFS5, 'котировки БКС загружены');
+assert.equal(ctx.state.quotes.SBER, undefined, 'котировки Сбера не подмешиваются');
+assert.equal(ctx.state.quotes.T, undefined, 'котировки Т‑Инвестиций не подмешиваются');
 
-assert.equal(ctx.window.setActiveBroker('tinvest'), true);
-await ctx.loadServerState();
-assert.equal(ctx.state.report.positions[0].name, 'Тинвест');
-assert.ok(ctx.state.quotes.T, 'котировки Т‑Инвестиций загружены');
-assert.equal(ctx.state.quotes.SBER, undefined, 'котировки другого брокера не смешиваются');
-
-const one = makeContext({
+// Только старые данные Сбера: дашборд не показывает их и не берёт демо-отчёт.
+const onlySber = makeContext({
   ...rows,
   reports: [rows.reports[0]],
+  quotes: [rows.quotes[0]],
+  positions: [rows.positions[0]],
   broker_accounts: [],
 });
-await one.ctx.loadServerState();
-assert.equal(one.ctx.window.getAvailableBrokers().join(','), 'sber');
-assert.equal(one.host.hidden, true, 'переключатель скрыт, если брокер один');
-assert.equal(one.connect.hidden, false, 'кнопка подключения видна, если только Сбер');
-assert.equal(typeof one.ctx.supabaseRpc, 'undefined');
+await onlySber.ctx.loadServerState();
+assert.equal(onlySber.ctx.window.getAvailableBrokers().join(','), 'bcs');
+assert.equal(onlySber.host.hidden, true, 'переключатель скрыт');
+assert.equal(onlySber.ctx.state.report.positions.length, 0, 'данные Сбера не выдаются за БКС');
+assert.equal(onlySber.ctx.state.report.trades.length, 0);
+assert.equal(onlySber.ctx.state.quotes.SBER, undefined, 'котировки Сбера скрыты');
 
-console.log('OK: брокеры разделены, переключатель скрыт при одном брокере');
+// Токен сохраняется именно для БКС.
+assert.match(adapter, /p_broker:\s*'bcs'/);
+
+console.log('OK: дашборд на БКС, Сбер и Т‑Инвестиции скрыты, токен сохраняется для bcs');

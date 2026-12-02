@@ -169,7 +169,7 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
     <span class="status" id="status">Загрузка…</span>
     <span class="spacer"></span>
     <div class="broker-switch" id="brokerSwitch" hidden></div>
-    <button class="btn ghost small" id="btnConnectBroker" hidden>＋ Т‑Инвестиции</button>
+    <button class="btn ghost small" id="btnConnectBroker" hidden>＋ БКС</button>
     <button class="btn ghost" id="btnImport">Загрузить отчёт</button>
     <button class="btn ghost" id="btnSync">Синхронизировать с почтой</button>
     <button class="btn" id="btnRefresh">Обновить котировки</button>
@@ -391,15 +391,15 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
 
 <div class="modal-backdrop" id="brokerModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="brokerTitle" style="max-width:460px">
-    <h3 id="brokerTitle">Подключить Т‑Инвестиции</h3>
-    <div class="small muted">Данные Сбера и Т‑Инвестиций хранятся раздельно. Токен нужен только для чтения — он не сможет менять заявки или выводить деньги.</div>
+    <h3 id="brokerTitle">Подключить БКС Мир инвестиций</h3>
+    <div class="small muted">Портфель синхронизируется с БКС напрямую через их торговое API. Токен нужен только для чтения — он не сможет менять заявки или выводить деньги.</div>
     <ol class="small muted" style="line-height:1.7;padding-left:20px">
-      <li>Откройте <a href="https://www.tbank.ru/invest/settings/" target="_blank" rel="noopener noreferrer">настройки Т‑Инвестиций</a>.</li>
-      <li>Создайте токен API с доступом <b>только на чтение</b>.</li>
-      <li>Вставьте токен сюда — он сохранится на сервере и появится в дашборде в течение 15 минут.</li>
+      <li>Откройте <a href="https://lk.bcs.ru" target="_blank" rel="noopener noreferrer">личный кабинет БКС</a>.</li>
+      <li>Профиль → Счета и тарифы → брокерский счёт → <b>«Токены API»</b> → «Выпустить токен».</li>
+      <li>Выберите тип <b>«Только для чтения»</b> и вставьте токен сюда. Он показывается один раз и действует 90 дней.</li>
     </ol>
     <form id="brokerForm" class="form">
-      <label>Токен API (read-only)<input id="brokerToken" type="password" required minlength="20" autocomplete="off" placeholder="Вставьте токен из настроек Т‑Инвестиций"/></label>
+      <label>Токен API (read-only)<input id="brokerToken" type="password" required minlength="20" autocomplete="off" placeholder="Вставьте токен из личного кабинета БКС"/></label>
       <div class="acts">
         <button type="button" class="btn ghost small" id="brokerCancel">Отмена</button>
         <button type="submit" class="btn" id="brokerSubmit">Подключить</button>
@@ -703,7 +703,7 @@ let state = {
   loading: true,     // идёт загрузка котировок (для текста на графике)
   refreshIssues: [], // что не удалось обновить при последнем refresh
   live: false,
-  activeBroker: 'sber'   // 'sber' | 'tinvest'; переключатель скрыт, если брокер один
+  activeBroker: 'bcs'    // дашборд переведён на БКС; Сбер и Т‑Инвестиции заморожены
 };
 function save(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify({
@@ -2565,8 +2565,21 @@ function renderAll(){
   renderKpis(); renderPositions();
   renderIndex(); renderPayments(); renderGoals(); renderTrades();
   const p = state.report.period;
-  $("#foot").innerHTML = "Отчёт за период "+
-    i2d(p&&p.from)+" — "+i2d(p&&p.to)+" (создан "+i2d(p&&p.created)+").";
+  let foot = "Отчёт за период "+
+    i2d(p&&p.from)+" — "+i2d(p&&p.to)+" (создан "+i2d(p&&p.created)+")";
+  // Время получения отчёта: видно, насколько данные отстают от реальности.
+  const imp = state.report.importedAt;
+  if(imp){
+    const d = new Date(imp);
+    if(!isNaN(d)){
+      foot += " · получен "+String(d.getDate()).padStart(2,"0")+"."+
+        String(d.getMonth()+1).padStart(2,"0")+" в "+
+        String(d.getHours()).padStart(2,"0")+":"+
+        String(d.getMinutes()).padStart(2,"0");
+    }
+  }
+  foot += " · цены — живые котировки";
+  $("#foot").innerHTML = foot + ".";
 }
 
 /* ================= ОБНОВЛЕНИЕ РЫНКА ================= */
@@ -3239,6 +3252,6 @@ function bind(){
 })();
 </script>
 <script src="./supabase-umd.js?v=3"></script>
-<script src="./supabase-adapter.js?v=3"></script>
+<script src="./supabase-adapter.js?v=4"></script>
 </body>
 </html>

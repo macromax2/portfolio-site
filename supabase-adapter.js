@@ -14,16 +14,18 @@
   });
   var $ = function (s) { return document.querySelector(s); };
 
-  /* Брокеры не смешиваются: в каждый момент показываем только одного.
-     Переключатель появляется, только если данных двух брокеров больше одного. */
-  var activeBroker = localStorage.getItem('pf_broker') || 'sber';
-  var availableBrokers = ['sber'];
-  var BROKER_LABEL = {sber: 'Сбер', tinvest: 'Т‑Инвестиции'};
+  /* Дашборд переведён на БКС Мир инвестиций. Данные Сбера и Т‑Инвестиций
+     остаются в базе (заморожены), но в интерфейсе не показываются. */
+  var activeBroker = localStorage.getItem('pf_broker') || 'bcs';
+  var availableBrokers = ['bcs'];
+  var BROKER_LABEL = {sber: 'Сбер', tinvest: 'Т‑Инвестиции', bcs: 'БКС'};
   function brokerOf(row) { return row && row.broker ? row.broker : 'sber'; }
   function renderBrokerSwitch() {
     var host = document.getElementById('brokerSwitch');
     var connect = document.getElementById('btnConnectBroker');
-    if (connect) connect.hidden = !currentAccount || availableBrokers.indexOf('tinvest') >= 0;
+    // Кнопка подключения доступна вошедшему пользователю всегда: токен БКС
+    // живёт 90 дней, и его нужно уметь перевыпустить.
+    if (connect) connect.hidden = !currentAccount;
     if (!host) return;
     if (availableBrokers.length < 2) { host.hidden = true; host.innerHTML = ''; return; }
     host.hidden = false;
@@ -134,6 +136,9 @@
         to: rows[rows.length - 1].period_to || (last.period || {}).to,
         created: (last.period || {}).created
       },
+      // Когда письмо-отчёт реально пришло: чтобы пользователь видел задержку
+      // Сбера, а не думал, что система не обновилась.
+      importedAt: rows[rows.length - 1].imported_at || null,
       positions: last.positions || [],
       // Текущий денежный остаток берём из последнего отчёта: более ранние
       // отчёты могут описывать другой охват счетов, и суммирование их кэша
@@ -167,7 +172,7 @@
       // Берём все отчёты: состав — из последнего, а история, TWR и IMOEX
       // считаются с самого первого отчёта. Фильтр по брокеру — здесь, чтобы
       // переключатель знал, какие брокеры реально есть у пользователя.
-      sb.from('reports').select('broker,period_from,period_to,payload').eq('user_id', uid)
+      sb.from('reports').select('broker,period_from,period_to,payload,imported_at').eq('user_id', uid)
         .order('period_from', { ascending: true })
         .order('imported_at', { ascending: true })
         .limit(500),
@@ -180,20 +185,11 @@
     ]).then(function (res) {
       var settings = res[0].data, goals = res[1].data,
           quotes = res[2].data, positions = res[3].data,
-          allReportRows = res[4].data || [], allTrades = res[5].data || [],
-          brokerAccounts = res[6].data || [];
-      var found = {};
-      allReportRows.forEach(function (r) { found[brokerOf(r)] = true; });
-      brokerAccounts.forEach(function (r) {
-        // Показываем брокера только после первой успешной синхронизации,
-        // иначе вкладка была бы пустой до первого отчёта.
-        if (brokerOf(r) === 'tinvest' && r.status === 'ok') found.tinvest = true;
-      });
-      availableBrokers = Object.keys(found).sort(function (a, b) {
-        return (a === 'sber' ? -1 : b === 'sber' ? 1 : a.localeCompare(b));
-      });
-      if (!availableBrokers.length) availableBrokers = ['sber'];
-      if (availableBrokers.indexOf(activeBroker) < 0) activeBroker = availableBrokers[0];
+          allReportRows = res[4].data || [], allTrades = res[5].data || [];
+      // Сбер и Т‑Инвестиции заморожены: их данные лежат в базе, но дашборд
+      // работает только с БКС.
+      availableBrokers = ['bcs'];
+      activeBroker = 'bcs';
       localStorage.setItem('pf_broker', activeBroker);
       var reportRows = allReportRows.filter(function (r) { return brokerOf(r) === activeBroker; });
       var trades = allTrades.filter(function (t) { return brokerOf(t) === activeBroker; });
@@ -221,6 +217,15 @@
         state.report = normalizeReport(merged);
         state.history = {}; state.imoex = {}; state.twr = null;
         state.imoexTwr = null; state.kindTwr = {}; state.idxFilter = null;
+      } else if (currentAccount) {
+        // БКС ещё не синхронизирован: не показываем встроенный демо-отчёт,
+        // чтобы старые данные не выдавались за актуальные.
+        state.reports = [];
+        state.report = {period:{from:"",to:"",created:""},trades:[],cashflow:[],
+                        positions:[],assets:[],reference:[]};
+        state.history = {}; state.imoex = {}; state.twr = null;
+        state.imoexTwr = null; state.kindTwr = {}; state.idxFilter = null;
+        statusSafe('БКС ещё не синхронизирован — нажмите «＋ БКС» и вставьте токен.');
       }
       if (settings) {
         state.settings = {
@@ -401,11 +406,11 @@
       return;
     }
     if ($('#brokerSubmit')) $('#brokerSubmit').disabled = true;
-    sb.rpc('save_broker_token', { p_token: token, p_broker: 'tinvest' }).then(function (out) {
+    sb.rpc('save_broker_token', { p_token: token, p_broker: 'bcs' }).then(function (out) {
       if (out.error) throw out.error;
       if ($('#brokerModal')) $('#brokerModal').hidden = true;
       if ($('#brokerToken')) $('#brokerToken').value = '';
-      statusSafe('Токен сохранён. Данные Т‑Инвестиций появятся в течение 15 минут.');
+      statusSafe('Токен БКС сохранён. Данные появятся в течение 15 минут.');
       return applyRemote(currentAccount.id).then(function () { renderAll(); });
     }).catch(function (err) {
       if ($('#brokerError')) $('#brokerError').textContent = err.message;
