@@ -388,6 +388,7 @@
   if (btnConnect) {
     btnConnect.addEventListener('click', function () {
       if (!currentAccount) { showAuth(); return; }
+      if ($('#importModal')) $('#importModal').hidden = true;
       if ($('#brokerModal')) $('#brokerModal').hidden = false;
       if ($('#brokerError')) $('#brokerError').textContent = '';
       if ($('#brokerToken')) $('#brokerToken').focus();

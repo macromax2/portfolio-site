@@ -64,6 +64,7 @@ th{text-align:left;color:var(--muted);font-weight:600;font-size:12.5px;text-tran
 td{padding:9px 10px;border-bottom:1px solid var(--line)}
 tr:last-child td{border-bottom:0}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.num, .kpi .val, .kpi .sub, td, th, .tik, .small, .legend, .tip, input, select, button { font-variant-numeric: tabular-nums; }
 .name{font-weight:600}
 .tik{font-size:12px;color:var(--muted)}
 .tag{display:inline-block;background:var(--chip);color:var(--blue);border-radius:6px;
@@ -102,6 +103,32 @@ input:focus,select:focus{outline:2px solid #c7d7fd;border-color:var(--blue)}
 .empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:14px}
 .status{font-size:13px;color:var(--muted)}
 .status.err{color:var(--red)}
+.hero{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:980px){.hero{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.hero{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi .head{display:flex;align-items:center;gap:6px}
+.info{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--line);color:var(--muted);font-size:11px;cursor:help;position:relative;flex:0 0 16px}
+.info:hover::after,.info:focus::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:min(280px,70vw);background:#17203a;color:#fff;padding:8px 10px;border-radius:8px;font-size:12px;line-height:1.35;z-index:30;white-space:normal;text-transform:none;letter-spacing:normal;font-weight:500}
+.info:hover::before,.info:focus::before{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:5px solid transparent;border-bottom-color:#17203a}
+.icon-btn{background:var(--ghost);color:var(--text);border:0;border-radius:9px;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px}
+.icon-btn:hover{filter:brightness(1.03)}
+.stackbar{display:flex;height:14px;border-radius:999px;overflow:hidden;background:var(--bar)}
+.stackbar > span{display:block;height:100%}
+.stack-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
+.stack-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.drawer-backdrop{position:fixed;inset:0;background:rgba(9,14,28,.35);z-index:120}
+.drawer-backdrop[hidden]{display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--card);border-left:1px solid var(--line);box-shadow:-18px 0 50px rgba(0,0,0,.18);z-index:121;padding:18px;overflow:auto}
+.drawer[hidden]{display:none}
+.drawer .close{float:right}
+.drawer h3{margin:0 28px 2px 0;font-size:18px}
+.drawer .kv{display:grid;grid-template-columns:1fr auto;gap:8px 14px;margin-top:14px;font-size:14px}
+.drawer .kv .k{color:var(--muted)}
+.drawer .kv .v{text-align:right;font-variant-numeric:tabular-nums}
+.empty-state{padding:48px 20px;text-align:center}
+.empty-state h2{margin:0 0 8px;font-size:24px}
+.empty-state p{color:var(--muted);margin:0 auto 18px;max-width:560px}
+.empty-state .acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .modal-backdrop{position:fixed;inset:0;background:rgba(9,14,28,.55);display:flex;align-items:center;
   justify-content:center;padding:16px;z-index:100}
 .modal-backdrop[hidden]{display:none}
@@ -169,38 +196,65 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
     <span class="status" id="status">Загрузка…</span>
     <span class="spacer"></span>
     <div class="broker-switch" id="brokerSwitch" hidden></div>
-    <button class="btn ghost small" id="btnConnectBroker" hidden>＋ БКС</button>
-    <button class="btn ghost" id="btnImport">Загрузить отчёт</button>
-    <button class="btn ghost" id="btnSync">Синхронизировать с почтой</button>
-    <button class="btn" id="btnRefresh">Обновить котировки</button>
+    <button class="btn" id="btnImportMenu">＋ Импорт / Сделка</button>
+    <button class="icon-btn" id="btnRefresh" title="Обновить котировки">↻</button>
     <button class="btn ghost small" id="btnUser">Войти</button>
     <button class="btn ghost small" id="btnTheme" title="Тема оформления">🌗</button>
     <input type="file" id="fileImport" accept=".html,.htm" hidden/>
   </div>
   <nav id="nav">
-    <button class="on" data-tab="portfolio">Портфель</button>
-    <button data-tab="index">Индекс</button>
-    <button data-tab="payments">Календарь выплат</button>
-    <button data-tab="goals">Цели</button>
-    <button data-tab="trades">Сделки</button>
+    <button class="on" data-tab="overview">Обзор</button>
+    <button data-tab="assets">Активы</button>
+    <button data-tab="plan">План</button>
+    <button data-tab="history">История</button>
   </nav>
 </header>
 
 <main>
 
-<!-- ================= ПОРТФЕЛЬ ================= -->
-<section id="tab-portfolio" class="on">
-  <div class="grid kpis" id="kpis"></div>
+<section id="tab-overview" class="on">
+  <div id="emptyState" class="card empty-state" hidden>
+    <h2>Портфель пока пуст</h2>
+    <p>Подключите БКС или загрузите отчёт, чтобы увидеть капитал, доходность и ближайшие выплаты. Старые данные в базе не удаляются.</p>
+    <div class="acts">
+      <button class="btn" id="emptyConnectBcs">Подключить БКС / Загрузить отчёт</button>
+      <button class="btn ghost" id="emptyDemo">Посмотреть демо-портфель</button>
+    </div>
+  </div>
 
-  <h2>Состав портфеля</h2>
+  <div id="overviewContent">
+    <div class="grid kpis hero" id="kpis"></div>
+
+    <h2>Динамика портфеля</h2>
+    <div class="card">
+      <div class="chartwrap" id="idxWrap">
+        <svg class="chart" id="idxChart" viewBox="0 0 900 340" preserveAspectRatio="none"></svg>
+        <div class="tip" id="idxTip"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#2563eb"></i>Портфель</span>
+        <span><i style="background:#f59e0b"></i>IMOEX</span>
+        <span class="muted">Нормировка: 100 = начало периода <span class="info" tabindex="0" data-tip="Сравнение на одинаковом периоде: портфель учитывает пополнения и выводы, индекс — только изменение цены.">?</span></span>
+      </div>
+    </div>
+
+    <h2 style="display:flex;align-items:center;justify-content:space-between;gap:10px">Ближайшие выплаты <button class="btn ghost small" id="btnAddPayment">＋ Выплата</button></h2>
+    <div class="card" id="upcoming"></div>
+  </div>
+</section>
+
+<section id="tab-assets">
+  <h2>Активы</h2>
   <div class="card">
     <div class="tscroll">
     <table>
       <thead><tr>
-        <th>Бумага</th><th class="n">Кол-во</th><th class="n" title="Средняя цена покупки из брокерских отчётов, ₽ за штуку: фиксируется при первом появлении бумаги и пересчитывается при докупке или продаже.">Цена покупки, ₽</th>
-        <th class="n" title="Накопленный купонный доход на всю позицию. В цену и стоимость не включается.">НКД</th>
-        <th class="n">Стоимость по рынку</th><th class="n">Доля</th>
-        <th class="n">Себестоимость</th><th class="n">P/L</th><th class="n">P/L %</th><th>Котировка</th>
+        <th>Бумага</th>
+        <th class="n">Кол-во</th>
+        <th class="n">Цена / Ср. цена <span class="info" tabindex="0" data-tip="Средняя цена покупки фиксируется по сделкам и пересчитывается при докупке/продаже. Для облигаций — ₽ за штуку.">?</span></th>
+        <th class="n">Стоимость</th>
+        <th class="n">P/L</th>
+        <th class="n">Доля</th>
       </tr></thead>
       <tbody id="posRows"></tbody>
     </table>
@@ -208,60 +262,21 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
   </div>
 
   <h2>Распределение</h2>
-  <div class="card donut" id="alloc"></div>
+  <div class="card" id="alloc"></div>
 </section>
 
-<!-- ================= ИНДЕКС ================= -->
-<section id="tab-index">
-  <div class="grid kpis" id="idxKpis"></div>
+<section id="tab-plan">
+  <div class="grid kpis" id="goalKpis"></div>
 
   <h2>Доходность и риск</h2>
   <div class="grid kpis" id="riskKpis"></div>
   <div class="card" style="margin-top:12px">
     <div class="form">
-      <div><label for="rfRate">Безрисковая ставка для Sharpe, % годовых</label>
+      <div><label for="rfRate">Безрисковая ставка для Sharpe, % годовых <span class="info" tabindex="0" data-tip="Влияет только на Sharpe. XIRR, просадка и волатильность считаются отдельно.">?</span></label>
         <input type="number" id="rfRate" step="0.1" inputmode="decimal" value="0"/></div>
-      <div class="small muted" style="align-self:end">Ставка не влияет на XIRR, просадку и волатильность — только на Sharpe.</div>
+      <div class="small muted" style="align-self:end">XIRR, просадка, волатильность и Sharpe — по дневным данным периода; бета/корреляция — к IMOEX.</div>
     </div>
   </div>
-  <div class="note">XIRR — годовая доходность по фактическим пополнениям и выводам. За короткий период годовая экстраполяция может быть очень большой — смотрите её вместе с доходностью за период. Просадка, волатильность и Sharpe считаются по дневным доходностям за период отчёта; бета и корреляция — к IMOEX на совпадающих датах.</div>
-
-  <h2>Портфель против индекса Мосбиржи (IMOEX)</h2>
-  <div class="card">
-    <div class="chartwrap" id="idxWrap">
-      <svg class="chart" id="idxChart" viewBox="0 0 900 340" preserveAspectRatio="none"></svg>
-      <div class="tip" id="idxTip"></div>
-    </div>
-    <div class="legend">
-      <span><i style="background:#2563eb"></i>Портфель (с учётом пополнений и выводов)</span>
-      <span><i style="background:#f59e0b"></i>Индекс IMOEX</span>
-      <span class="muted">Нормировка: 100 = начало периода, по данным закрытия</span>
-    </div>
-  </div>
-  <div class="note">Сравнение считается как доходность за тот же период при одинаковых вложениях: портфель учитывает ваши пополнения и выводы средств, индекс — просто изменение цены.</div>
-</section>
-
-<!-- ================= ВЫПЛАТЫ ================= -->
-<section id="tab-payments">
-  <h2>Ближайшие выплаты</h2>
-  <div class="card" id="upcoming"></div>
-
-  <h2>Добавить выплату вручную</h2>
-  <div class="card">
-    <div class="form">
-      <div><label>Дата выплаты</label><input type="date" id="payDate"/></div>
-      <div><label>Бумага</label><input type="text" id="payName" placeholder="Сбербанк, ОФЗ 26233…"/></div>
-      <div><label>Тип</label><select id="payKind"><option>Дивиденд</option><option>Купон</option></select></div>
-      <div><label>Сумма, ₽</label><input type="number" id="payAmt" step="0.01" min="0" placeholder="0.00"/></div>
-      <div><label><input type="checkbox" id="payRepeat" style="vertical-align:middle"/> Каждый месяц</label></div>
-      <div><button class="btn" id="payAdd">Добавить</button></div>
-    </div>
-  </div>
-</section>
-
-<!-- ================= ЦЕЛИ ================= -->
-<section id="tab-goals">
-  <div class="grid kpis" id="goalKpis"></div>
 
   <h2>Мои цели</h2>
   <div id="goalList"></div>
@@ -276,7 +291,7 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
           <option value="1">План: 2/3 ОФЗ · 1/3 корпоративные</option>
         </select>
       </div>
-      <div class="small muted" style="align-self:center">Фиксированная сумма, которую вы вносите каждый месяц. При плане доля не зависит от суммы взноса.</div>
+      <div class="small muted" style="align-self:center">Фиксированная сумма ежемесячного взноса.</div>
     </div>
     <div id="planInfo"></div>
     <div class="chartwrap" id="goalWrap" style="margin-top:14px">
@@ -297,16 +312,12 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
     </div>
     <div id="rebal" style="margin-top:12px"></div>
   </div>
-  <div class="note">Цели по умолчанию взяты из вашего плана: 2/3 в ОФЗ и 1/3 в корпоративные — это доли новых взносов, но их удобно использовать и как целевую структуру портфеля. Измените числа под себя: сумму приводит к 100% автоматически. «Докупить» показывает сумму и бумагу из ваших целей или портфеля; НКД включён в оценку облигаций, как и в стоимости портфеля.</div>
 
   <h2>Новая цель</h2>
   <div class="card">
     <div class="form">
       <div><label>Бумага</label><select id="gSec1"></select></div>
-      <div>
-        <label>Цель (шт)</label>
-        <input type="number" id="gTarget" min="1" step="1" value="1000" />
-      </div>
+      <div><label>Цель (шт)</label><input type="number" id="gTarget" min="1" step="1" value="1000" /></div>
       <div><label>Срок (необязательно)</label><input type="date" id="gDate"/></div>
       <div><button class="btn" id="gAdd">Добавить цель</button></div>
     </div>
@@ -316,9 +327,8 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
   <div id="reco"></div>
 </section>
 
-<!-- ================= СДЕЛКИ ================= -->
-<section id="tab-trades">
-  <h2>Сделки купли/продажи</h2>
+<section id="tab-history">
+  <h2>Сделки</h2>
   <div class="card">
     <div class="filters">
       <select id="fSec"><option value="">Все бумаги</option></select>
@@ -340,6 +350,43 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
 </main>
 
 <footer id="foot"></footer>
+
+<div class="modal-backdrop" id="importModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="imTitle">
+    <h3 id="imTitle">Импорт / Сделка</h3>
+    <div class="small muted" style="margin-top:4px">Выберите источник данных.</div>
+    <div class="acts" style="justify-content:stretch;flex-direction:column;margin-top:14px">
+      <button class="btn ghost" id="btnConnectBroker">Подключить БКС API</button>
+      <button class="btn ghost" id="btnImport">Загрузить отчёт (HTML/XML)</button>
+      <button class="btn ghost" id="btnSync">Синхронизировать с почтой</button>
+      <button class="btn ghost" id="btnManualPayment">Добавить выплату вручную</button>
+    </div>
+    <div class="acts"><button class="btn ghost small" id="imClose">Закрыть</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="payModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <h3 id="pmTitle">Добавить выплату вручную</h3>
+    <div class="form" style="margin-top:14px">
+      <div><label>Дата выплаты</label><input type="date" id="payDate"/></div>
+      <div><label>Бумага</label><input type="text" id="payName" placeholder="Сбербанк, ОФЗ 26233…"/></div>
+      <div><label>Тип</label><select id="payKind"><option>Дивиденд</option><option>Купон</option></select></div>
+      <div><label>Сумма, ₽</label><input type="number" id="payAmt" step="0.01" min="0" placeholder="0.00"/></div>
+      <div><label><input type="checkbox" id="payRepeat" style="vertical-align:middle"/> Каждый месяц</label></div>
+    </div>
+    <div class="acts">
+      <button class="btn ghost small" id="payCancel">Отмена</button>
+      <button class="btn small" id="payAdd">Добавить</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+<aside class="drawer" id="posDrawer" hidden aria-live="polite">
+  <button class="btn ghost small close" id="drawerClose">✕</button>
+  <div id="drawerBody"></div>
+</aside>
 
 <div class="modal-backdrop" id="quoteModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mqTitle">
@@ -1487,30 +1534,55 @@ function accruedTotal(){
 
 /* ================= РЕНДЕР: ПОРТФЕЛЬ ================= */
 function renderKpis(){
+  const box = $("#kpis"); if(!box) return;
   const cur = currentValue();
   const st = startValue();
   const nf = netFlows();
   const res = cur - st - nf.net;
   const twr = state.twr && state.twr.length ? state.twr[state.twr.length-1].v - 100 : null;
-  const im = state.imoexTwr && state.imoexTwr.length ? state.imoexTwr[state.imoexTwr.length-1].v - 100 : null;
-  const diff = (twr!=null && im!=null) ? twr-im : null;
-  const period = state.report.period;
-  $("#kpis").innerHTML = [
-    kpi("Стоимость портфеля", money(cur),
-        "включая НКД " + money(accruedTotal()) + " · в таблице отдельно"),
-    kpi("Результат за период", (res>=0?"+":"")+money(res),
-        "вложено нетто " + money(nf.net), cls(res)),
-    kpi("Доходность за период", twr!=null?pct(twr):"—",
-        "с учётом пополнений и выводов", twr!=null?cls(twr):""),
-    kpi("Индекс IMOEX", im!=null?pct(im):"—",
-        diff!=null ? "портфель " + (diff>=0?"опережает на ":"отстаёт на ") + Math.abs(diff).toFixed(2) + " п.п." : "за тот же период",
-        im!=null?cls(im):"")
+  const irr = xirr(xirrFlows(state.timeline||[]));
+  // Дневное изменение: по LASTCHANGEPRCNT и текущей стоимости позиции.
+  let dayCh = 0, dayBase = 0;
+  reportPositions().forEach(p=>{
+    if(!p.qty) return;
+    const q = quoteOf(posKey(p));
+    const m = positionMetrics(p, costBasis(), todayISO());
+    if(q && q.CHANGE!=null && isFinite(Number(q.CHANGE))){
+      dayCh += Number(q.CHANGE) * p.qty;
+      dayBase += m.clean;
+    }else if(q && q.LASTCHANGEPRCNT!=null && isFinite(Number(q.LASTCHANGEPRCNT))){
+      const pctCh = Number(q.LASTCHANGEPRCNT)/100;
+      const base = m.clean / (1+pctCh || 1);
+      dayCh += m.clean - base;
+      dayBase += m.clean;
+    }
+  });
+  const dayPct = dayBase>0 ? dayCh/dayBase*100 : null;
+  const plan = monthlyPaymentPlan();
+  const nextPay = futurePaymentItems().filter(it=>it.date>=todayISO())[0];
+  const pr = returnSeries(state.timeline||[]);
+  const stt = riskStats(pr, state.rfRate);
+  const passiveSub = nextPay ? ("ближайшая " + i2d(nextPay.date) + " · " + money(nextPay.amt||0)) : "нет запланированных выплат";
+  const riskVal = stt&&stt.sharpe!=null ? stt.sharpe.toFixed(2) : (stt ? pct(stt.maxdd) : "—");
+  const riskSub = stt ? ("Sharpe" + (stt.maxdd!=null ? " · просадка "+pct(stt.maxdd) : "")) : "недостаточно данных";
+  box.innerHTML = [
+    kpi("Капитал", money(cur),
+        dayPct!=null ? ((dayCh>=0?"+":"")+money(dayCh)+" ("+pct(dayPct)+") за день") : "стоимость портфеля",
+        dayPct!=null ? cls(dayCh) : "", "Общая стоимость позиций и денег, с НКД."),
+    kpi("Доходность", irr!=null ? pct(irr*100) : (twr!=null?pct(twr):"—"),
+        (twr!=null ? "TWR за период "+pct(twr) : "за период") + " · P/L "+(res>=0?"+":"")+money(res),
+        (irr!=null?cls(irr):(twr!=null?cls(twr):"")), "XIRR — годовая доходность с учётом пополнений/выводов; TWR — за выбранный период."),
+    kpi("Пассивный доход", plan.total>0 ? money(plan.total)+"/мес" : "—",
+        passiveSub, "", "Средний купонный/дивидендный доход в месяц по текущим позициям и ручным выплатам."),
+    kpi("Риск", riskVal, riskSub, stt&&stt.sharpe!=null?cls(stt.sharpe):(stt&&stt.maxdd<0?"down":""), "Sharpe и максимальная просадка по дневным доходностям за период."),
+    kpi("Вложено нетто", money(nf.net), "за период отчёта", "", "Пополнения минус выводы за период.")
   ].join("");
 }
-function kpi(lab, val, sub, c){
-  return '<div class="card kpi"><div class="lab">'+esc(lab)+'</div>'+
+function kpi(lab, val, sub, c, tip){
+  const info = tip ? '<span class="info" tabindex="0" data-tip="'+esc(tip)+'">?</span>' : '';
+  return '<div class="card kpi"><div class="head"><div class="lab">'+esc(lab)+'</div>'+info+'</div>'+
          '<div class="val '+(c||"")+'">'+val+'</div>'+
-         '<div class="sub">'+esc(sub)+'</div></div>';
+         '<div class="sub">'+esc(sub||'')+'</div></div>';
 }
 function renderPositions(){
   const cb = costBasis();
@@ -1518,11 +1590,8 @@ function renderPositions(){
   let total = 0;
   const data = rows.map(p=>{
     const m = positionMetrics(p, cb, todayISO());
-    // НКД показываем отдельной колонкой и не добавляем ни к цене, ни к
-    // рыночной стоимости, ни к P/L.
     total += m.clean;
-    return {p, k:m.k, avg:m.avg, val:m.clean, nkd:m.nkd,
-            cost:m.cost, pl:m.pl, plp:m.plp};
+    return {p, k:m.k, avg:m.avg, val:m.clean, nkd:m.nkd, cost:m.cost, pl:m.pl, plp:m.plp};
   });
   const cash = cashEnd();
   total += cash;
@@ -1530,57 +1599,43 @@ function renderPositions(){
     const r = refOf(d.p.isin);
     const name = d.p.name;
     const share = total>0 ? d.val/total*100 : 0;
-    // Себестоимость хранится в ₽ за штуку и показывается именно в ₽.
-    // У облигаций это цена за одну бумагу номиналом 1000 ₽, а не процент.
-    const avgShown = d.avg!=null ? NF4.format(d.avg) : null;
-    const m = state.manualQuotes[d.k] || {};
-    const hasManual = !!m.last;
-    return '<tr class="posrow" data-sec="'+esc(d.p.isin||d.k)+'">'+
-      '<td><div class="name">'+esc(name)+'</div><div class="tik">'+esc(r?r.code:d.p.isin)+
-        (r?' · '+esc(r.type||""):'')+'</div></td>'+
+    const avgShown = d.avg!=null ? NF4.format(d.avg) : "—";
+    const priceShown = d.p.price!=null ? NF4.format(d.p.price) : "—";
+    const detail = encodeURIComponent(JSON.stringify({
+      sec: d.p.isin||d.k, name, code: r?r.code:(d.p.isin||d.k), type: r?r.type||"":"",
+      qty: d.p.qty, avg: d.avg, price: d.p.price, value: d.val, nkd: d.nkd, cost: d.cost, pl: d.pl, plp: d.plp, share
+    }));
+    return '<tr class="posrow" data-sec="'+esc(d.p.isin||d.k)+'" data-detail="'+detail+'">'+
+      '<td><div class="name">'+esc(name)+'</div><div class="tik">'+esc(r?r.code:d.p.isin)+(r?' · '+esc(r.type||""):'')+'</div></td>'+
       '<td class="n">'+NF0.format(d.p.qty)+'</td>'+
-      '<td class="n">'+(avgShown!=null?avgShown:"—")+'</td>'+
-      '<td class="n">'+(d.nkd>0.005?money(d.nkd):"—")+'</td>'+
+      '<td class="n"><div>'+priceShown+'</div><div class="tik">'+avgShown+'</div></td>'+
       '<td class="n"><b>'+money(d.val)+'</b></td>'+
+      '<td class="n '+cls(d.pl)+'"><div>'+(d.pl>=0?"+":"")+money(d.pl)+'</div><div class="tik">'+(d.plp!=null?pct(d.plp):"—")+'</div></td>'+
       '<td class="n">'+share.toFixed(1)+'%</td>'+
-      '<td class="n">'+money(d.cost)+'</td>'+
-      '<td class="n '+cls(d.pl)+'">'+(d.pl>=0?"+":"")+NF.format(d.pl)+'</td>'+
-      '<td class="n '+cls(d.pl)+'">'+(d.plp!=null?pct(d.plp):"—")+'</td>'+
-      '<td class="n"><small>'+(hasManual?'ручн':'авто')+'</small>'+
-        ' <button class="btn tiny" data-manual-upd="'+d.k+'">обн</button></td>'+
-    "</tr>";
+    '</tr>';
   }).join("");
-  html += "<tr>"+
+  html += '<tr>'+
     '<td><div class="name">Денежные средства</div><div class="tik">на счёте</div></td>'+
-    '<td class="n">—</td><td class="n">—</td><td class="n">—</td>'+
+    '<td class="n">—</td><td class="n">—</td>'+
     '<td class="n"><b>'+money(cash)+'</b></td>'+
+    '<td class="n muted">—</td>'+
     '<td class="n">'+(total>0?(cash/total*100).toFixed(1):"0")+'%</td>'+
-    '<td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>';
-  $("#posRows").innerHTML = html || '<tr><td colspan="10" class="empty">Нет позиций</td></tr>';
+  '</tr>';
+  $("#posRows").innerHTML = html || '<tr><td colspan="6" class="empty">Нет позиций</td></tr>';
   renderDonut(data, cash, total);
 }
 function renderDonut(data, cash, total){
   const colors = ["#2563eb","#16a34a","#f59e0b","#7c3aed","#ef4444","#06b6d4","#84cc16","#f97316"];
-  const items = data.map((d,i)=>({name:d.p.name, val:d.val, color:colors[i%colors.length]}));
+  const items = data.map((d,i)=>({name:d.p.name, val:d.val, color:colors[i%colors.length]})).filter(i=>i.val>0);
   if(cash>0.005) items.push({name:"Деньги", val:cash, color:"#94a3b8"});
   if(!items.length || total<=0){ $("#alloc").innerHTML = '<div class="empty">Нет данных</div>'; return; }
-  // donut
-  const R=54, C=2*Math.PI*R;
-  let off=0, segs="";
-  items.forEach(it=>{
-    const len = it.val/total*C;
-    segs += '<circle cx="70" cy="70" r="'+R+'" fill="none" stroke="'+it.color+'" stroke-width="22"'+
-      ' stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'"/>';
-    off += len;
-  });
-  const svg = '<svg width="140" height="140" viewBox="0 0 140 140" style="transform:rotate(-90deg)">'+
-    '<circle cx="70" cy="70" r="54" fill="none" class="track" stroke-width="22"/>'+segs+
-    '</svg>';
-  const legend = '<div class="lg">'+items.map(it=>
-    '<div><i style="background:'+it.color+'"></i>'+esc(it.name)+
-    ' <span class="muted">· '+money(it.val)+' · '+(it.val/total*100).toFixed(1)+'%</span></div>'
+  const bar = '<div class="stackbar">'+items.map(it=>
+    '<span style="width:'+(it.val/total*100)+'%;background:'+it.color+'" title="'+esc(it.name)+'"></span>'
   ).join("")+'</div>';
-  $("#alloc").innerHTML = svg + legend;
+  const legend = '<div class="stack-legend">'+items.map(it=>
+    '<span><i style="background:'+it.color+'"></i>'+esc(it.name)+' <span class="muted">'+(it.val/total*100).toFixed(1)+'%</span></span>'
+  ).join("")+'</div>';
+  $("#alloc").innerHTML = bar + legend;
 }
 
 /* ================= РЕНДЕР: ИНДЕКС ================= */
@@ -1621,7 +1676,8 @@ function renderIndex(){
   const m = im.length?im[im.length-1].v-100:null;
   const d = (t!=null&&m!=null)?t-m:null;
   const label = fk==="ofz" ? "ОФЗ" : fk==="corp" ? "Корпоративные" : "Портфель";
-  $("#idxKpis").innerHTML = [
+  const el = $("#idxKpis");
+  if(el) el.innerHTML = [
     kpi(label, t!=null?pct(t):"—", fk?"доходность группы за период":"доходность за период", t!=null?cls(t):""),
     kpi("IMOEX", m!=null?pct(m):"—", "индекс Мосбиржи", m!=null?cls(m):""),
     kpi("Разница", d!=null?((d>=0?"+":"")+d.toFixed(2)+" п.п."):"—",
@@ -1864,56 +1920,22 @@ function monthlyPaymentPlan(){
   return {total:total, lines:lines};
 }
 function renderPayments(){
+  const box = $("#upcoming"); if(!box) return;
   const today = todayISO();
-  const paid = paidPaymentItems();
-  const items = futurePaymentItems();
-  const month = today.slice(0,7);
-  const now = items.filter(it=>(it.date||"").slice(0,7)===month);
-  const later = items.filter(it=>(it.date||"").slice(0,7)!==month);
-  const head = t => '<div class="small muted" style="margin:10px 0 4px;font-weight:600">'+t+'</div>';
+  const items = futurePaymentItems().filter(it=>it.date>=today).slice(0,5);
   const plan = monthlyPaymentPlan();
-  const planHtml = plan.total>0 ? head("Ожидаем каждый месяц") +
-    '<div class="rowcard"><div><div class="name">Средний купонный доход</div>'+
-    '<div class="tik">'+plan.lines.map(l=>esc(l.name)+" · "+money(l.amt)+"/мес").join("<br>")+
-    '</div></div><div style="text-align:right"><b class="up">+'+money(plan.total)+
-    '</b><div class="tik">в месяц</div></div></div>' : "";
-  const forecastByMonth = {};
-  for(let m=1;m<=6;m++) forecastByMonth[addMonths(today,m).slice(0,7)] = 0;
-  items.filter(it=>it.kind==="Купон" && it.amt>0).forEach(it=>{
-    const key = String(it.date).slice(0,7);
-    if(key in forecastByMonth) forecastByMonth[key] += it.amt;
-  });
-  const forecastLines = Object.entries(forecastByMonth)
-    .filter(([,sum])=>sum>0)
-    .map(([period,sum])=> '<div class="small muted" style="margin:8px 0">'+
-      'Ожидаемый купонный доход '+period+': '+money(sum)+'</div>')
-    .join("");
-  const paidTotal = paid.reduce((s,it)=>s+it.amt,0);
-  const expectedMonth = now.reduce((s,it)=>s+it.amt,0);
-  const monthTotal = paidTotal + expectedMonth;
-  const monthTitle = new Date(month+"-01T00:00:00")
-    .toLocaleString("ru-RU",{month:"long",year:"numeric"});
-  const summary =
-    '<div class="rowcard"><div><div class="name">Сводка за месяц</div>'+
-    '<div class="tik">'+esc(monthTitle)+'</div></div>'+
-    '<div style="text-align:right"><div class="tik">Получено <b>'+money(paidTotal)+'</b></div>'+
-    '<div class="tik">Ожидается <b>'+money(expectedMonth)+'</b></div>'+
-    '<div><b>Итого '+money(monthTotal)+'</b></div></div></div>';
-  let html = summary;
-  if(paid.length){
-    html += head("Уже выплачено в этом месяце · "+money(paidTotal));
-    html += paid.map(it=>payRow(it, it.idx)).join("");
+  let html = '';
+  if(plan.total>0){
+    html += '<div class="rowcard"><div><div class="name">Прогноз в месяц</div><div class="tik">Средний купонный/дивидендный доход</div></div>'+
+      '<div style="text-align:right"><b class="up">+'+money(plan.total)+'</b><div class="tik">в месяц</div></div></div>';
   }
   if(items.length){
-    if(now.length) html += head("Сейчас (в этом месяце)")+now.map(it=>payRow(it,it.idx)).join("");
-    if(later.length) html += head("Далее")+later.map(it=>payRow(it,it.idx)).join("");
+    html += items.map(it=>payRow(it, it.idx)).join('');
+  } else if(!plan.total){
+    html = '<div class="empty">Нет ближайших выплат. Добавьте выплату вручную через «＋ Выплата».</div>';
   }
-  html += planHtml;
-  if(forecastLines) html += '<div style="margin-top:12px">'+forecastLines+'</div>';
-  const emptyHint = (paid.length||items.length||plan.total||forecastLines) ? "" :
-    '<div class="empty">Нет известных текущих и будущих выплат. Дивиденды Мосбиржа не отдаёт через открытый API — добавьте анонсированную выплату вручную ниже.</div>';
-  $("#upcoming").innerHTML = html + emptyHint;
-  syncNotifications();   // расписание напоминаний в приложении
+  box.innerHTML = html;
+  syncNotifications();
 }
 function payRow(it, idx){
   const amountClass = it.paid ? "" : "up";
@@ -2566,6 +2588,10 @@ function renderTrades(){
 
 /* ================= ОБЩИЙ РЕНДЕР ================= */
 function renderAll(){
+  const hasData = (reportPositions().some(p=>p.qty)) || (state.report.trades||[]).length || (state.report.assets||[]).length;
+  const es = $("#emptyState"), oc = $("#overviewContent");
+  if(es) es.hidden = !!hasData;
+  if(oc) oc.style.display = hasData ? "" : "none";
   renderKpis(); renderPositions();
   renderIndex(); renderPayments(); renderGoals(); renderTrades();
   const p = state.report.period;
@@ -2758,6 +2784,40 @@ function restoreQuoteBase(secid){
     state.quotes[secid] = base;
   }
 }
+function loadDemoPortfolio(){
+  const today = new Date();
+  const iso = d => d.toISOString().slice(0,10);
+  const d0 = new Date(today); d0.setMonth(d0.getMonth()-3);
+  const from = iso(d0), to = iso(today);
+  const fmt = s => s.split('-').reverse().join('.');
+  const rep = normalizeReport({
+    period:{from:fmt(from), to:fmt(to), created:fmt(to)},
+    investor:"Демо", account:{no:"DEMO", date:fmt(from)},
+    positions:[
+      {isin:"SU26238RMFS4", name:"ОФЗ 26238", qty:10, qty_end:10, value:5680, nkd:120, avg_price:568},
+      {isin:"RU0009029540", name:"Сбербанк", qty:20, qty_end:20, value:6200, nkd:0, avg_price:280},
+      {isin:"RU000A101NZ2", name:"Золото БПИФ", qty:50, qty_end:50, value:5900, nkd:0, avg_price:112},
+    ],
+    trades:[
+      {date:fmt(from), settle:fmt(from), time:"10:00:00", name:"ОФЗ 26238", code:"SU26238RMFS4", cur:"RUB", qty:10, price:560, amount:5600, fee_broker:5, fee_exchange:1, nkd:0, side:"Покупка"},
+      {date:fmt(from), settle:fmt(from), time:"11:00:00", name:"Сбербанк", code:"SBER", cur:"RUB", qty:20, price:275, amount:5500, fee_broker:5, fee_exchange:1, nkd:0, side:"Покупка"},
+    ],
+    cashflow:[{date:fmt(from), desc:"Пополнение", in:20000, out:0, cur:"RUB"}],
+    assets:[{market:"Итого", start_sec:0,start_cash:20000,start_total:20000,end_sec:17780,end_cash:8888,end_total:26668}],
+    reference:[
+      {name:"ОФЗ 26238", code:"SU26238RMFS4", isin:"SU26238RMFS4", issuer:"Минфин РФ", type:"Государственная облигация"},
+      {name:"Сбербанк", code:"SBER", isin:"RU0009029540", issuer:"Сбербанк", type:"Акция"},
+      {name:"Золото БПИФ", code:"TGLD", isin:"RU000A101NZ2", issuer:"Т-Капитал", type:"Фонд"},
+    ],
+    importedAt:new Date().toISOString()
+  });
+  state.report = rep;
+  state.history = {}; state.imoex = {}; state.twr = null; state.imoexTwr = null;
+  state.kindTwr = {}; state.idxFilter = null; state.refreshIssues = [];
+  save(); renderAll();
+  setStatus("Загружен демо-портфель — можно посмотреть интерфейс");
+  refreshMarket().catch(()=>{});
+}
 function bind(){
   // табы
   $("#nav").addEventListener("click", ev=>{
@@ -2765,8 +2825,25 @@ function bind(){
     document.querySelectorAll("#nav button").forEach(x=>x.classList.remove("on"));
     b.classList.add("on");
     document.querySelectorAll("main > section").forEach(s=>s.classList.remove("on"));
-    $("#tab-"+b.dataset.tab).classList.add("on");
-    if(b.dataset.tab==="index") renderIndex();
+    const sec = $("#tab-"+b.dataset.tab);
+    if(sec) sec.classList.add("on");
+    if(b.dataset.tab==="overview" || b.dataset.tab==="index") renderIndex();
+    if(b.dataset.tab==="plan") { renderRisk(); renderGoals(); }
+  });
+  const showModal = id=>{ const m=$("#"+id); if(m) m.hidden=false; };
+  const hideModal = id=>{ const m=$("#"+id); if(m) m.hidden=true; };
+  $("#btnImportMenu").addEventListener("click", ()=>showModal("importModal"));
+  $("#imClose").addEventListener("click", ()=>hideModal("importModal"));
+  $("#importModal").addEventListener("click", ev=>{ if(ev.target.id==="importModal") hideModal("importModal"); });
+  $("#btnConnectBroker")?.addEventListener("click", ()=>hideModal("importModal"));
+  $("#btnManualPayment").addEventListener("click", ()=>{ hideModal("importModal"); showModal("payModal"); });
+  $("#btnAddPayment")?.addEventListener("click", ()=>showModal("payModal"));
+  $("#payCancel").addEventListener("click", ()=>hideModal("payModal"));
+  $("#payModal").addEventListener("click", ev=>{ if(ev.target.id==="payModal") hideModal("payModal"); });
+  $("#emptyConnectBcs")?.addEventListener("click", ()=>showModal("importModal"));
+  $("#emptyDemo")?.addEventListener("click", ()=>{ hideModal("importModal"); loadDemoPortfolio(); });
+  document.addEventListener("keydown", ev=>{
+    if(ev.key==="Escape"){ ["importModal","payModal"].forEach(id=>{ const m=$("#"+id); if(m && !m.hidden) m.hidden=true; }); }
   });
   $("#btnRefresh").addEventListener("click", refreshMarket);
   $("#rfRate").addEventListener("input", ev=>{
@@ -2954,16 +3031,42 @@ function bind(){
 
   /* ---------- карточка бумаги (данные MOEX через бэкенд) ---------- */
   document.addEventListener("click", ev=>{
-    const row = ev.target.closest("tr[data-sec]");
-    if(row && !ev.target.closest("button") && !ev.target.closest("a")) openSecCard(row.dataset.sec);
+    const row = ev.target.closest("tr.posrow[data-detail]");
+    if(row && !ev.target.closest("button") && !ev.target.closest("a")) openPosDrawer(row);
   });
   $("#scClose").addEventListener("click", closeSecCard);
   $("#secModal").addEventListener("click", ev=>{ if(ev.target.id==="secModal") closeSecCard(); });
   document.addEventListener("keydown", ev=>{
     if(ev.key==="Escape" && !$("#secModal").hidden) closeSecCard();
+    if(ev.key==="Escape" && !$("#posDrawer").hidden) closePosDrawer();
   });
+  document.addEventListener("click", ev=>{ if(ev.target.id==="drawerBackdrop" || ev.target.id==="drawerClose") closePosDrawer(); });
 
   function closeSecCard(){ $("#secModal").hidden = true; }
+  function closePosDrawer(){ $("#posDrawer").hidden=true; $("#drawerBackdrop").hidden=true; }
+  function openPosDrawer(row){
+    let d={}; try{ d=JSON.parse(decodeURIComponent(row.dataset.detail||"%7B%7D")); }catch(e){}
+    const avg = d.avg!=null ? NF4.format(d.avg)+" ₽" : "—";
+    const price = d.price!=null ? NF4.format(d.price)+" ₽" : "—";
+    const pl = d.pl!=null ? ((d.pl>=0?"+":"")+money(d.pl)+(d.plp!=null?" ("+pct(d.plp)+")":"")) : "—";
+    $("#drawerBody").innerHTML =
+      '<h3>'+esc(d.name||'Бумага')+'</h3>'+
+      '<div class="small muted">'+esc(d.code||'')+(d.type?' · '+esc(d.type):'')+'</div>'+
+      '<div class="kv">'+
+        '<div class="k">Количество</div><div class="v">'+NF0.format(d.qty||0)+'</div>'+
+        '<div class="k">Текущая цена</div><div class="v">'+price+'</div>'+
+        '<div class="k">Средняя цена покупки</div><div class="v">'+avg+'</div>'+
+        '<div class="k">Стоимость</div><div class="v">'+money(d.value||0)+'</div>'+
+        '<div class="k">НКД</div><div class="v">'+((d.nkd||0)>0.005?money(d.nkd):"—")+'</div>'+
+        '<div class="k">Себестоимость</div><div class="v">'+money(d.cost||0)+'</div>'+
+        '<div class="k">P/L</div><div class="v '+cls(d.pl||0)+'">'+pl+'</div>'+
+        '<div class="k">Доля</div><div class="v">'+(d.share!=null?d.share.toFixed(1)+'%':'—')+'</div>'+
+      '</div>'+
+      '<div class="acts" style="margin-top:16px;justify-content:flex-start"><button class="btn ghost small" id="drawerQuote">Ручная котировка</button><button class="btn ghost small" id="drawerMore">Подробнее MOEX</button></div>';
+    $("#drawerBackdrop").hidden=false; $("#posDrawer").hidden=false;
+    $("#drawerQuote").onclick = ()=>{ closePosDrawer(); openQuoteModal(d.sec); };
+    $("#drawerMore").onclick = ()=>{ closePosDrawer(); openSecCard(d.sec); };
+  }
 
   async function openSecCard(isin){
     const modal = $("#secModal");
@@ -3150,6 +3253,7 @@ function bind(){
     state.payments.push({date:d, name:n, kind:k, amt:a, manual:true, repeatMonthly:rep});
     save(); renderPayments();
     $("#payName").value=""; $("#payAmt").value=""; $("#payRepeat").checked=false;
+    const pm = $("#payModal"); if(pm) pm.hidden=true;
     setStatus(rep ? "Ежемесячная выплата добавлена" : "Выплата добавлена");
   });
   document.addEventListener("click", ev=>{
@@ -3256,6 +3360,6 @@ function bind(){
 })();
 </script>
 <script src="./supabase-umd.js?v=3"></script>
-<script src="./supabase-adapter.js?v=4"></script>
+<script src="./supabase-adapter.js?v=5"></script>
 </body>
 </html>
