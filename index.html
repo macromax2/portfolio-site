@@ -1136,7 +1136,11 @@ function isBondSec(secid){
 }
 function faceOf(secid){
   const q = state.quotes[secid];
-  return (q && q.FACEVALUE) || 1000;
+  if(q && q.FACEVALUE) return Number(q.FACEVALUE) || 1000;
+  // БКС отдаёт настоящий номинал в справочнике бумаг (в т.ч. амортизированный).
+  const r = refOf(secid);
+  if(r && r.faceValue) return Number(r.faceValue) || 1000;
+  return 1000;
 }
 function priceRub(secid, p){
   if(p==null) return null;
