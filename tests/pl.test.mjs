@@ -171,5 +171,9 @@ checks += 2;
 assert.ok(html.includes('slice(0,5)') && html.includes('Ближайшие выплаты'),
           'В обзоре нет компактного блока ближайших выплат');
 checks += 1;
+assert.ok(html.includes('data-period="1d"') && html.includes('data-period="5y"') &&
+          html.includes('function windowedTimeline') && html.includes('function rebaseTwr'),
+          'Нет переключателя периодов и пересчёта TWR/графика по окну');
+checks += 1;
 
 console.log(`OK: ${positions.length} эмитентов, ${checks} проверок. P/L считается по чистой цене.`);

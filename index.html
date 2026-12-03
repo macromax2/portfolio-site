@@ -223,6 +223,15 @@ footer{max-width:1100px;margin:30px auto 20px;padding:0 20px;color:var(--muted);
   </div>
 
   <div id="overviewContent">
+    <div class="filters" id="periodFilters" style="margin:0 0 12px">
+      <button class="btn tiny" data-period="1d">День</button>
+      <button class="btn tiny" data-period="1w">Неделя</button>
+      <button class="btn tiny" data-period="1m">Месяц</button>
+      <button class="btn tiny" data-period="6m">Полгода</button>
+      <button class="btn tiny" data-period="1y">Год</button>
+      <button class="btn tiny" data-period="5y">5 лет</button>
+      <button class="btn tiny active" data-period="all">Весь период</button>
+    </div>
     <div class="grid kpis hero" id="kpis"></div>
 
     <h2>Динамика портфеля</h2>
@@ -750,7 +759,8 @@ let state = {
   loading: true,     // идёт загрузка котировок (для текста на графике)
   refreshIssues: [], // что не удалось обновить при последнем refresh
   live: false,
-  activeBroker: 'bcs'    // дашборд переведён на БКС; Сбер и Т‑Инвестиции заморожены
+  activeBroker: 'bcs',    // дашборд переведён на БКС; Сбер и Т‑Инвестиции заморожены
+  periodFilter: 'all'
 };
 function save(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify({
@@ -1533,34 +1543,90 @@ function accruedTotal(){
 }
 
 /* ================= РЕНДЕР: ПОРТФЕЛЬ ================= */
+const PERIOD_LABELS = { '1d':'День','1w':'Неделя','1m':'Месяц','6m':'Полгода','1y':'Год','5y':'5 лет','all':'Весь период' };
+function periodCutoff(key, endIso){
+  if(!key || key==='all') return null;
+  const d = new Date(endIso+'T00:00:00');
+  if(isNaN(d)) return null;
+  const days = { '1d':1, '1w':7, '1m':30, '6m':182, '1y':365, '5y':1825 }[key];
+  if(!days) return null;
+  d.setDate(d.getDate()-days);
+  return d.toISOString().slice(0,10);
+}
+function windowedTimeline(key){
+  const tl = state.timeline||[];
+  if(!tl.length) return [];
+  if(!key || key==='all') return tl;
+  // «День» — ровно последнее изменение: две последние точки.
+  if(key==='1d') return tl.slice(-2);
+  const end = tl[tl.length-1].date;
+  const cut = periodCutoff(key, end);
+  if(!cut) return tl;
+  // include point just before cutoff as base when possible
+  let startIdx = tl.findIndex(p=>p.date>=cut);
+  if(startIdx>0) startIdx = startIdx-1;
+  if(startIdx<0) startIdx = 0;
+  return tl.slice(startIdx);
+}
+function windowedTwr(key){
+  const w = windowedTimeline(key);
+  if(w.length<2) return {arr:[], pct:null};
+  let prev = w[0].value;
+  let cum = 1;
+  const out = [];
+  for(let i=1;i<w.length;i++){
+    const d = w[i];
+    let r = 0;
+    if(prev>0) r = (d.value - d.flow)/prev - 1;
+    cum *= (1+r);
+    out.push({date:d.date, v:cum*100});
+    if(d.value>0 || prev>0) prev = d.value;
+  }
+  return {arr:out, pct: out.length ? out[out.length-1].v-100 : null};
+}
+function syncPeriodButtons(){
+  document.querySelectorAll('#periodFilters [data-period]').forEach(b=>{
+    b.classList.toggle('active', b.dataset.period === (state.periodFilter||'all'));
+  });
+}
 function renderKpis(){
   const box = $("#kpis"); if(!box) return;
+  syncPeriodButtons();
   const cur = currentValue();
-  const st = startValue();
-  const nf = netFlows();
-  const res = cur - st - nf.net;
-  const twr = state.twr && state.twr.length ? state.twr[state.twr.length-1].v - 100 : null;
+  const pf = state.periodFilter || 'all';
+  const pLabel = PERIOD_LABELS[pf] || 'Период';
+  const wtl = windowedTimeline(pf);
+  const wt = windowedTwr(pf);
+  const twr = wt.pct;
   const irr = xirr(xirrFlows(state.timeline||[]));
-  // Дневное изменение: по LASTCHANGEPRCNT и текущей стоимости позиции.
+  // P/L за выбранное окно: изменение стоимости минус внешние потоки в окне
+  let res = 0;
+  if(wtl.length>=2){
+    const startV = wtl[0].value;
+    const endV = wtl[wtl.length-1].value;
+    const flows = wtl.slice(1).reduce((s,p)=>s+(p.flow||0),0);
+    res = endV - startV - flows;
+  } else {
+    const st = startValue(); const nf = netFlows(); res = cur - st - nf.net;
+  }
+  // Дневное изменение
   let dayCh = 0, dayBase = 0;
   reportPositions().forEach(p=>{
     if(!p.qty) return;
     const q = quoteOf(posKey(p));
     const m = positionMetrics(p, costBasis(), todayISO());
     if(q && q.CHANGE!=null && isFinite(Number(q.CHANGE))){
-      dayCh += Number(q.CHANGE) * p.qty;
-      dayBase += m.clean;
+      dayCh += Number(q.CHANGE) * p.qty; dayBase += m.clean;
     }else if(q && q.LASTCHANGEPRCNT!=null && isFinite(Number(q.LASTCHANGEPRCNT))){
       const pctCh = Number(q.LASTCHANGEPRCNT)/100;
       const base = m.clean / (1+pctCh || 1);
-      dayCh += m.clean - base;
-      dayBase += m.clean;
+      dayCh += m.clean - base; dayBase += m.clean;
     }
   });
   const dayPct = dayBase>0 ? dayCh/dayBase*100 : null;
   const plan = monthlyPaymentPlan();
   const nextPay = futurePaymentItems().filter(it=>it.date>=todayISO())[0];
-  const pr = returnSeries(state.timeline||[]);
+  const pr = returnSeries(pf==='all' ? (state.timeline||[]) : wtl);
   const stt = riskStats(pr, state.rfRate);
   const passiveSub = nextPay ? ("ближайшая " + i2d(nextPay.date) + " · " + money(nextPay.amt||0)) : "нет запланированных выплат";
   const riskVal = stt&&stt.sharpe!=null ? stt.sharpe.toFixed(2) : (stt ? pct(stt.maxdd) : "—");
@@ -1569,13 +1635,13 @@ function renderKpis(){
     kpi("Капитал", money(cur),
         dayPct!=null ? ((dayCh>=0?"+":"")+money(dayCh)+" ("+pct(dayPct)+") за день") : "стоимость портфеля",
         dayPct!=null ? cls(dayCh) : "", "Общая стоимость позиций и денег, с НКД."),
-    kpi("Доходность", irr!=null ? pct(irr*100) : (twr!=null?pct(twr):"—"),
-        (twr!=null ? "TWR за период "+pct(twr) : "за период") + " · P/L "+(res>=0?"+":"")+money(res),
-        (irr!=null?cls(irr):(twr!=null?cls(twr):"")), "XIRR — годовая доходность с учётом пополнений/выводов; TWR — за выбранный период."),
+    kpi("Доходность", twr!=null ? pct(twr) : "—",
+        pLabel + " · P/L "+(res>=0?"+":"")+money(res) + (pf==='all' && irr!=null ? " · XIRR "+pct(irr*100) : ""),
+        twr!=null ? cls(twr) : "", "TWR за выбранный период с учётом пополнений/выводов. XIRR показывается для всего периода."),
     kpi("Пассивный доход", plan.total>0 ? money(plan.total)+"/мес" : "—",
         passiveSub, "", "Средний купонный/дивидендный доход в месяц по текущим позициям и ручным выплатам."),
-    kpi("Риск", riskVal, riskSub, stt&&stt.sharpe!=null?cls(stt.sharpe):(stt&&stt.maxdd<0?"down":""), "Sharpe и максимальная просадка по дневным доходностям за период."),
-    kpi("Вложено нетто", money(nf.net), "за период отчёта", "", "Пополнения минус выводы за период.")
+    kpi("Риск", riskVal, riskSub, stt&&stt.sharpe!=null?cls(stt.sharpe):(stt&&stt.maxdd<0?"down":""), "Sharpe и максимальная просадка по дневным доходностям за выбранный период."),
+    kpi("Вложено нетто", money((pf==='all'?netFlows().net:wtl.slice(1).reduce((s,p)=>s+(p.flow||0),0))), pLabel.toLowerCase(), "", "Пополнения минус выводы за выбранный период.")
   ].join("");
 }
 function kpi(lab, val, sub, c, tip){
@@ -1641,7 +1707,8 @@ function renderDonut(data, cash, total){
 /* ================= РЕНДЕР: ИНДЕКС ================= */
 function renderRisk(){
   const box = $("#riskKpis"); if(!box) return;
-  const tl = state.timeline||[];
+  const pf = state.periodFilter || 'all';
+  const tl = windowedTimeline(pf);
   if(state.loading || !tl.length){
     box.innerHTML = '<div class="empty">'+(state.loading?"Загрузка котировок…":"Нет данных за период")+'</div>';
     return;
@@ -1649,7 +1716,8 @@ function renderRisk(){
   const irr = xirr(xirrFlows(tl));
   const pr = returnSeries(tl);
   const st = riskStats(pr, state.rfRate);
-  const cb = corrBeta(pr, benchReturns(state.imoexTwr));
+  const im = rebaseTwr(state.imoexTwr||[], pf);
+  const cb = corrBeta(pr, benchReturns(im));
   const rf = (Number(state.rfRate)||0);
   box.innerHTML = [
     kpi("XIRR", irr!=null?pct(irr*100):"—",
@@ -1667,11 +1735,26 @@ function renderRisk(){
         cb?("по "+cb.n+" совпадающим дням"):"недостаточно данных","")
   ].join("");
 }
+function rebaseTwr(arr, key){
+  if(!arr || !arr.length || !key || key==='all') return arr||[];
+  if(key==='1d') arr = arr.slice(-2);
+  const end = arr[arr.length-1].date;
+  const cut = periodCutoff(key, end);
+  if(!cut) return arr;
+  let startIdx = arr.findIndex(p=>p.date>=cut);
+  if(startIdx>0) startIdx = startIdx-1;
+  if(startIdx<0) startIdx = 0;
+  const base = arr[startIdx].v || 100;
+  return arr.slice(startIdx).map(p=>({date:p.date, v:p.v/base*100}));
+}
 function renderIndex(){
   renderRisk();
   const fk = state.idxFilter||null;
-  const twr = fk ? (state.loading ? [] : filteredTwr(fk)) : (state.twr||[]);
-  const im = state.imoexTwr||[];
+  const pf = state.periodFilter || 'all';
+  let twr = fk ? (state.loading ? [] : filteredTwr(fk)) : (state.twr||[]);
+  let im = state.imoexTwr||[];
+  twr = rebaseTwr(twr, pf);
+  im = rebaseTwr(im, pf);
   const t = twr.length?twr[twr.length-1].v-100:null;
   const m = im.length?im[im.length-1].v-100:null;
   const d = (t!=null&&m!=null)?t-m:null;
@@ -1682,8 +1765,7 @@ function renderIndex(){
     kpi("IMOEX", m!=null?pct(m):"—", "индекс Мосбиржи", m!=null?cls(m):""),
     kpi("Разница", d!=null?((d>=0?"+":"")+d.toFixed(2)+" п.п."):"—",
         d!=null?(d>=0?"группа лучше":"группа хуже"):"", d!=null?cls(d):""),
-    kpi("Период", state.report.period?i2d(state.report.period.from)+" — "+i2d(state.report.period.to):"—",
-        "по данным закрытия","")
+    kpi("Период", PERIOD_LABELS[pf]||"Период", "выбранный интервал","")
   ].join("");
   drawIdxChart(twr, im, fk);
 }
@@ -2799,11 +2881,17 @@ function loadDemoPortfolio(){
       {isin:"RU000A101NZ2", name:"Золото БПИФ", qty:50, qty_end:50, value:5900, nkd:0, avg_price:112},
     ],
     trades:[
-      {date:fmt(from), settle:fmt(from), time:"10:00:00", name:"ОФЗ 26238", code:"SU26238RMFS4", cur:"RUB", qty:10, price:560, amount:5600, fee_broker:5, fee_exchange:1, nkd:0, side:"Покупка"},
-      {date:fmt(from), settle:fmt(from), time:"11:00:00", name:"Сбербанк", code:"SBER", cur:"RUB", qty:20, price:275, amount:5500, fee_broker:5, fee_exchange:1, nkd:0, side:"Покупка"},
+      {date:fmt(from), settle:fmt(from), time:"10:00:00", name:"ОФЗ 26238", code:"SU26238RMFS4", cur:"RUB", qty:10, price:560, amount:5600, fee_broker:0, fee_exchange:0, nkd:0, side:"Покупка"},
+      {date:fmt(from), settle:fmt(from), time:"11:00:00", name:"Сбербанк", code:"SBER", cur:"RUB", qty:20, price:275, amount:5500, fee_broker:0, fee_exchange:0, nkd:0, side:"Покупка"},
+      {date:fmt(from), settle:fmt(from), time:"12:00:00", name:"Золото БПИФ", code:"TGLD", cur:"RUB", qty:50, price:112, amount:5600, fee_broker:0, fee_exchange:0, nkd:0, side:"Покупка"},
     ],
-    cashflow:[{date:fmt(from), desc:"Пополнение", in:20000, out:0, cur:"RUB"}],
-    assets:[{market:"Итого", start_sec:0,start_cash:20000,start_total:20000,end_sec:17780,end_cash:8888,end_total:26668}],
+    cashflow:[
+      {date:fmt(from), desc:"Пополнение", in:20000, out:0, cur:"RUB"},
+      {date:fmt(from), desc:"Сделка от "+fmt(from)+" покупка ОФЗ 26238", in:0, out:5600, cur:"RUB"},
+      {date:fmt(from), desc:"Сделка от "+fmt(from)+" покупка Сбербанк", in:0, out:5500, cur:"RUB"},
+      {date:fmt(from), desc:"Сделка от "+fmt(from)+" покупка Золото БПИФ", in:0, out:5600, cur:"RUB"},
+    ],
+    assets:[{market:"Итого", start_sec:0,start_cash:20000,start_total:20000,end_sec:17780,end_cash:3300,end_total:21080}],
     reference:[
       {name:"ОФЗ 26238", code:"SU26238RMFS4", isin:"SU26238RMFS4", issuer:"Минфин РФ", type:"Государственная облигация"},
       {name:"Сбербанк", code:"SBER", isin:"RU0009029540", issuer:"Сбербанк", type:"Акция"},
@@ -2833,6 +2921,12 @@ function bind(){
   const showModal = id=>{ const m=$("#"+id); if(m) m.hidden=false; };
   const hideModal = id=>{ const m=$("#"+id); if(m) m.hidden=true; };
   $("#btnImportMenu").addEventListener("click", ()=>showModal("importModal"));
+  document.getElementById('periodFilters')?.addEventListener('click', ev=>{
+    const b = ev.target.closest('[data-period]'); if(!b) return;
+    state.periodFilter = b.dataset.period || 'all';
+    syncPeriodButtons();
+    renderKpis(); renderIndex();
+  });
   $("#imClose").addEventListener("click", ()=>hideModal("importModal"));
   $("#importModal").addEventListener("click", ev=>{ if(ev.target.id==="importModal") hideModal("importModal"); });
   $("#btnConnectBroker")?.addEventListener("click", ()=>hideModal("importModal"));
